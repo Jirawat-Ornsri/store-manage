@@ -12,7 +12,7 @@ type InventoryItem = { id: string; name: string; unit: string | null; is_active:
 type RecipeItem = { id: string; product_id: string; inventory_item_id: string; quantity: number | string; unit: string; is_optional: boolean; note: string | null };
 type RecipeStatus = "none" | "incomplete" | "ready";
 
-const inputClass = "mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-800 outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-100";
+const inputClass = "mt-1 w-full rounded-md border border-[#e0e0e0] bg-[#fcfcfc] px-3 py-2.5 text-sm text-[#202020] outline-none focus:border-[#2563eb] focus:ring-2 focus:ring-[#e0ecfc]";
 
 function number(value: number | string) { return Number(value); }
 function price(value: number | string) { return number(value).toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
@@ -50,7 +50,7 @@ function Feedback({ state }: { state: ActionState }) {
 
 function SubmitButton({ label }: { label: string }) {
   const { pending } = useFormStatus();
-  return <button type="submit" disabled={pending} className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-800 disabled:opacity-50">{pending ? "กำลังบันทึก..." : label}</button>;
+  return <button type="submit" disabled={pending} className="inline-flex items-center justify-center gap-2 rounded-full bg-[#2563eb] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_4px_10px_rgba(0,0,0,0.05)] transition hover:bg-[#1d4ed8] disabled:opacity-50">{pending ? "กำลังบันทึก..." : label}</button>;
 }
 
 function RecipeItemForm({ productId, inventoryItems, usedInventoryItemIds, item, onClose }: { productId: string; inventoryItems: InventoryItem[]; usedInventoryItemIds: Set<string>; item?: RecipeItem; onClose: () => void }) {

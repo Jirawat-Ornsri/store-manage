@@ -9,8 +9,8 @@ type InventoryItem = { id: string; name: string; category_id: string; unit: stri
 type Product = { id: string; sku: string; name: string; price: number; is_active: boolean };
 type Movement = { id: string; inventory_item_id: string; quantity_delta: number; movement_type: string; note: string | null; created_at: string };
 
-const input = "mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm text-stone-800 outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-100";
-const button = "rounded-xl bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-50";
+const input = "mt-1 w-full rounded-md border border-[#e0e0e0] bg-[#fcfcfc] px-3 py-2 text-sm text-[#202020] outline-none focus:border-[#2563eb] focus:ring-2 focus:ring-[#e0ecfc]";
+const button = "rounded-full bg-[#2563eb] px-4 py-2 text-sm font-semibold text-white shadow-[0_4px_10px_rgba(0,0,0,0.05)] hover:bg-[#1d4ed8] disabled:opacity-50";
 
 function Feedback({ state }: { state: ActionState }) {
   if (!state.error && !state.success) return null;
