@@ -34,3 +34,12 @@ export const stockMovementSchema = z.object({
     ctx.addIssue({ code: "custom", message: "เบิกใช้และของเสียต้องเป็นจำนวนลบ", path: ["direction"] });
   }
 });
+
+export const recipeItemSchema = z.object({
+  product_id: z.string().uuid("ไม่พบสินค้า"),
+  inventory_item_id: z.string().uuid("ไม่พบวัตถุดิบ"),
+  quantity: z.coerce.number().positive("ปริมาณต้องมากกว่า 0").max(999999999, "ปริมาณมากเกินไป"),
+  unit: z.enum(["kg", "g", "L", "ml", "pack", "piece"], { message: "หน่วยไม่ถูกต้อง" }),
+  is_optional: z.preprocess((value) => value === true || value === "true", z.boolean()),
+  note: z.string().trim().max(500, "หมายเหตุต้องไม่เกิน 500 ตัวอักษร").optional(),
+});

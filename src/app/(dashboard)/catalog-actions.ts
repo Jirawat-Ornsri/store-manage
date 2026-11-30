@@ -2,7 +2,7 @@
 
 import { revalidatePath, refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { categorySchema, inventorySchema, productSchema, stockMovementSchema } from "@/lib/validation/catalog";
+import { categorySchema, inventorySchema, productSchema, recipeItemSchema, stockMovementSchema } from "@/lib/validation/catalog";
 
 export type ActionState = { error?: string; success?: string };
 const failed = (error: string): ActionState => ({ error });
@@ -83,4 +83,52 @@ export async function recordStockMovement(_previous: ActionState, formData: Form
   if (error) return failed(error.message.includes("negative") ? "สต็อกคงเหลือไม่พอสำหรับจำนวนนี้" : error.message.includes("opening balance") ? "รายการนี้มียอดตั้งต้นแล้ว หรือยังไม่ตั้งยอดตั้งต้น" : "บันทึกการเคลื่อนไหวไม่สำเร็จ");
   revalidatePath("/inventory");
   return { success: "อัปเดตยอดและบันทึกประวัติเรียบร้อย" };
+}
+
+export async function mutateRecipeItem(_previous: ActionState, formData: FormData): Promise<ActionState> {
+  const id = String(field(formData, "id"));
+  const intent = String(field(formData, "intent"));
+  const productId = String(field(formData, "product_id"));
+  if (!productId) return failed("ไม่พบสินค้าที่ต้องการจัดการสูตร");
+
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return failed("กรุณาเข้าสู่ระบบอีกครั้ง");
+
+  if (intent === "delete") {
+    if (!id) return failed("ไม่พบรายการวัตถุดิบในสูตร");
+    const { data, error } = await supabase
+      .from("recipe_items")
+      .delete()
+      .eq("id", id)
+      .eq("product_id", productId)
+      .select("id");
+    if (error) return failed("ลบวัตถุดิบจากสูตรไม่สำเร็จ");
+    if (!data?.length) return failed("ลบไม่สำเร็จ: ไม่พบรายการ หรือบัญชีนี้ยังไม่ได้รับอนุญาต");
+  } else {
+    const parsed = recipeItemSchema.safeParse({
+      product_id: productId,
+      inventory_item_id: field(formData, "inventory_item_id"),
+      quantity: field(formData, "quantity"),
+      unit: field(formData, "unit"),
+      is_optional: field(formData, "is_optional"),
+      note: field(formData, "note") || undefined,
+    });
+    if (!parsed.success) return failed(parsed.error.issues[0]?.message ?? "ข้อมูลสูตรไม่ถูกต้อง");
+
+    const query = id
+      ? supabase.from("recipe_items").update({ inventory_item_id: parsed.data.inventory_item_id, quantity: parsed.data.quantity, unit: parsed.data.unit, is_optional: parsed.data.is_optional, note: parsed.data.note ?? null }).eq("id", id).eq("product_id", productId).select("id")
+      : supabase.from("recipe_items").insert(parsed.data).select("id");
+    const { data, error } = await query;
+    if (error) {
+      if (error.code === "23505") return failed("วัตถุดิบนี้มีอยู่ในสูตรแล้ว");
+      if (error.message.includes("active") || error.message.includes("unit")) return failed("วัตถุดิบต้องยังใช้งานอยู่และมีหน่วยตรงกับคลัง");
+      return failed("บันทึกรายการสูตรไม่สำเร็จ");
+    }
+    if (!data?.length) return failed("บันทึกไม่สำเร็จ: ไม่พบรายการสูตร หรือบัญชีนี้ยังไม่ได้รับอนุญาต");
+  }
+
+  revalidatePath("/recipes");
+  refresh();
+  return { success: intent === "delete" ? "ลบวัตถุดิบออกจากสูตรแล้ว" : "บันทึกรายการสูตรแล้ว" };
 }

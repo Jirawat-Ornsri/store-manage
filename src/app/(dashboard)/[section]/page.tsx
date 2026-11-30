@@ -4,12 +4,13 @@ import { ArrowLeft, CircleDashed } from "lucide-react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { CategoriesPanel, InventoryPanel, ProductsPanel } from "@/components/catalog/catalog-ui";
+import { RecipeManager } from "@/components/recipes/recipe-manager";
 
 const sections: Record<string, { title: string; description: string }> = {
   inventory: { title: "คลังวัตถุดิบ", description: "จัดการรายการวัตถุดิบ บรรจุภัณฑ์ และประวัติการเคลื่อนไหว" },
   categories: { title: "หมวดหมู่", description: "จัดกลุ่มวัตถุดิบและรายการในร้าน" },
   products: { title: "สินค้าและราคา", description: "จัดการสินค้าและราคาขายที่ยืนยันแล้ว" },
-  recipes: { title: "สูตรสินค้า", description: "บันทึกสูตรเมื่อมีข้อมูลจากเจ้าของร้าน" },
+    recipes: { title: "สูตรสินค้า", description: "กำหนดวัตถุดิบและปริมาณต่อหนึ่งหน่วยสินค้า" },
   account: { title: "บัญชีเจ้าของร้าน", description: "ข้อมูลบัญชีที่ใช้เข้าสู่ระบบ" },
 };
 
@@ -21,6 +22,17 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   const { section } = await params;
   const content = sections[section];
   if (!content) notFound();
+
+  if (section === "recipes") {
+    const supabase = await createClient();
+    const [productsResult, inventoryResult, recipeResult] = await Promise.all([
+      supabase.from("products").select("id,sku,name,price,is_active").order("name"),
+      supabase.from("inventory_items").select("id,name,unit,is_active").order("name"),
+      supabase.from("recipe_items").select("id,product_id,inventory_item_id,quantity,unit,is_optional,note").order("created_at"),
+    ]);
+    const dataError = productsResult.error?.message ?? inventoryResult.error?.message ?? recipeResult.error?.message ?? null;
+    return <div className="mx-auto max-w-6xl"><RecipeManager products={productsResult.data ?? []} inventoryItems={inventoryResult.data ?? []} recipeItems={recipeResult.data ?? []} dataError={dataError} /></div>;
+  }
 
   if (["categories", "inventory", "products"].includes(section)) {
     const supabase = await createClient();
