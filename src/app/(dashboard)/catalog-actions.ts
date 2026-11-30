@@ -2,7 +2,7 @@
 
 import { revalidatePath, refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { categorySchema, inventorySchema, productSchema, recipeItemSchema, stockMovementSchema } from "@/lib/validation/catalog";
+import { categorySchema, inventorySchema, productSchema, recipeItemSchema, stockMovementSchema, recipeSettingsSchema, toppingOptionSchema, packagingRecipeSchema } from "@/lib/validation/catalog";
 
 export type ActionState = { error?: string; success?: string };
 const failed = (error: string): ActionState => ({ error });
@@ -49,7 +49,11 @@ export async function mutateCatalog(_previous: ActionState, formData: FormData):
         .update(parsed.data)
         .eq("id", id)
         .select("id");
-      if (error) return failed(error.code === "42501" ? "ไม่มีสิทธิ์แก้ไขรายการนี้" : `บันทึกรายการคลังไม่สำเร็จ: ${error.message}`);
+      if (error) {
+        console.error("inventory update failed", { code: error.code, message: error.message, details: error.details, hint: error.hint });
+        if (error.code === "42501") return failed("ไม่มีสิทธิ์แก้ไขรายการนี้: ตรวจสอบ UUID ใน authorized_users");
+        return failed(process.env.NODE_ENV === "production" ? `บันทึกรายการคลังไม่สำเร็จ (${error.code})` : `บันทึกรายการคลังไม่สำเร็จ [${error.code}]: ${error.message}`);
+      }
       if (!data?.length) return failed("แก้ไขไม่สำเร็จ: ไม่พบรายการ หรือบัญชีนี้ยังไม่ได้รับอนุญาต");
     } else {
       const { error } = await supabase.from("inventory_items").insert(parsed.data);
@@ -131,4 +135,72 @@ export async function mutateRecipeItem(_previous: ActionState, formData: FormDat
   revalidatePath("/recipes");
   refresh();
   return { success: intent === "delete" ? "ลบวัตถุดิบออกจากสูตรแล้ว" : "บันทึกรายการสูตรแล้ว" };
+}
+
+export async function mutateRecipeSettings(_previous: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = recipeSettingsSchema.safeParse({ product_id: field(formData, "product_id"), required_topping_portions: field(formData, "required_topping_portions") });
+  if (!parsed.success) return failed(parsed.error.issues[0]?.message ?? "จำนวน topping portions ไม่ถูกต้อง");
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return failed("กรุณาเข้าสู่ระบบอีกครั้ง");
+  const { error } = await supabase.from("product_recipe_settings").upsert(parsed.data, { onConflict: "product_id" });
+  if (error) return failed(error.code === "42501" ? "ไม่มีสิทธิ์แก้ไขสูตร" : "บันทึกจำนวน topping portions ไม่สำเร็จ");
+  revalidatePath("/recipes");
+  return { success: "บันทึกจำนวน topping portions แล้ว" };
+}
+
+export async function mutateToppingOption(_previous: ActionState, formData: FormData): Promise<ActionState> {
+  const id = String(field(formData, "id"));
+  const intent = String(field(formData, "intent"));
+  const productId = String(field(formData, "product_id"));
+  if (intent === "delete") {
+    if (!id || !productId) return failed("ไม่พบ topping option ที่ต้องการลบ");
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return failed("กรุณาเข้าสู่ระบบอีกครั้ง");
+    const { data, error } = await supabase.from("topping_options").delete().eq("id", id).eq("product_id", productId).select("id");
+    if (error || !data?.length) return failed("ลบ topping option ไม่สำเร็จ หรือไม่พบรายการ");
+    revalidatePath("/recipes");
+    return { success: "ลบ topping option แล้ว" };
+  }
+  const parsed = toppingOptionSchema.safeParse({ product_id: productId, inventory_item_id: field(formData, "inventory_item_id"), portion_grams: field(formData, "portion_grams"), is_active: field(formData, "is_active") });
+  if (!parsed.success) return failed(parsed.error.issues[0]?.message ?? "ข้อมูล topping ไม่ถูกต้อง");
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return failed("กรุณาเข้าสู่ระบบอีกครั้ง");
+  const query = id ? supabase.from("topping_options").update({ inventory_item_id: parsed.data.inventory_item_id, portion_grams: parsed.data.portion_grams, is_active: parsed.data.is_active }).eq("id", id).eq("product_id", productId).select("id") : supabase.from("topping_options").insert(parsed.data).select("id");
+  const { data, error } = await query;
+  if (error || !data?.length) {
+    if (error?.code === "23505") return failed("ท็อปปิ้งนี้ถูกเพิ่มในสินค้านี้แล้ว");
+    if (error?.message.includes("topping inventory")) return failed("ท็อปปิ้งต้อง active และมีหน่วยเป็น g หรือ kg");
+    return failed("บันทึก topping option ไม่สำเร็จ");
+  }
+  revalidatePath("/recipes");
+  return { success: id ? "แก้ไข topping option แล้ว" : "เพิ่ม topping option แล้ว" };
+}
+
+export async function mutatePackagingRecipeItem(_previous: ActionState, formData: FormData): Promise<ActionState> {
+  const id = String(field(formData, "id"));
+  const intent = String(field(formData, "intent"));
+  const productId = String(field(formData, "product_id"));
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return failed("กรุณาเข้าสู่ระบบอีกครั้ง");
+  if (intent === "delete") {
+    const { data, error } = await supabase.from("packaging_recipe_items").delete().eq("id", id).eq("product_id", productId).select("id");
+    if (error || !data?.length) return failed("ลบบรรจุภัณฑ์จากสูตรไม่สำเร็จ หรือไม่พบรายการ");
+    revalidatePath("/recipes");
+    return { success: "ลบบรรจุภัณฑ์จากสูตรแล้ว" };
+  }
+  const parsed = packagingRecipeSchema.safeParse({ product_id: productId, inventory_item_id: field(formData, "inventory_item_id"), quantity: field(formData, "quantity"), unit: field(formData, "unit"), note: field(formData, "note") || undefined });
+  if (!parsed.success) return failed(parsed.error.issues[0]?.message ?? "ข้อมูลบรรจุภัณฑ์ไม่ถูกต้อง");
+  const query = id ? supabase.from("packaging_recipe_items").update({ inventory_item_id: parsed.data.inventory_item_id, quantity: parsed.data.quantity, unit: parsed.data.unit, note: parsed.data.note ?? null }).eq("id", id).eq("product_id", productId).select("id") : supabase.from("packaging_recipe_items").insert(parsed.data).select("id");
+  const { data, error } = await query;
+  if (error || !data?.length) {
+    if (error?.code === "23505") return failed("บรรจุภัณฑ์นี้ถูกเพิ่มในสินค้านี้แล้ว");
+    if (error?.message.includes("packaging")) return failed("บรรจุภัณฑ์ต้อง active มีหน่วย และหน่วยในสูตรต้องตรงกับคลัง");
+    return failed("บันทึกบรรจุภัณฑ์ไม่สำเร็จ");
+  }
+  revalidatePath("/recipes");
+  return { success: id ? "แก้ไขบรรจุภัณฑ์แล้ว" : "เพิ่มบรรจุภัณฑ์แล้ว" };
 }

@@ -12,7 +12,7 @@
 - Dashboard และ Sidebar สำหรับ Dashboard, Inventory, Categories, Products, Recipes และ Owner Account
 - หน้าหลักยังไม่แสดงตัวเลขธุรกิจ เพราะยังไม่มีข้อมูลจริงหรือตารางในฐานข้อมูล
 
-ยังไม่มีการสร้าง SQL migration, ตาราง, seed data, recipe, สต็อกเริ่มต้น, ต้นทุน หรือยอดขาย และไม่มี Prisma/ORM ในโปรเจกต์
+มี migration สำหรับ Core/Recipe และ POS แล้ว แต่ยังไม่มีข้อมูลสูตรจริง สต็อกเริ่มต้น หรือต้นทุนที่เดาเอง และไม่มี Prisma/ORM ในโปรเจกต์
 
 ## สิ่งที่ต้องมี
 
@@ -84,7 +84,8 @@ proxy.ts                Next.js 16 request proxy
 ## ขั้นตอนถัดไป
 
 1. ตั้งค่า Supabase URL และ Publishable Key ใน `.env.local` และสร้างบัญชีเจ้าของร้าน
-2. ออกแบบและ review SQL Schema, RLS และ RPC ก่อนสร้าง migration ใน Phase 1 ถัดไป
-3. ยืนยันหน่วยซื้อจริง, จำนวนชิ้นต่อแพ็ก, สูตร, ราคาซื้อ, สต็อกเริ่มต้น และระดับเตือนขั้นต่ำก่อนเปิดคำนวณหรือตัดสต็อก
+2. ตรวจ project ref ให้ถูกต้อง แล้วรัน migrations `202611300001_core_inventory_products.sql`, `202611300002_recipe_items.sql`, `202611300004_recipe_toppings_packaging.sql` และ `202611300003_sales_pos.sql` ตามลำดับ จากนั้นรัน `supabase/seed.sql`
+3. เพิ่ม UUID บัญชีเจ้าของร้านใน `authorized_users` และตรวจ RLS ตาม `supabase/README.md`
+4. ยืนยันหน่วยซื้อจริง, จำนวนชิ้นต่อแพ็ก, สูตร, ราคาซื้อ, สต็อกเริ่มต้น และระดับเตือนขั้นต่ำก่อนเปิดคำนวณหรือตัดสต็อก
 
 การ Login จะใช้ได้เมื่อ Supabase Project และบัญชีเจ้าของร้านพร้อม ส่วน Dashboard ในรอบนี้เป็น UI scaffold และจะไม่แสดงตัวเลขยอดขาย กำไร ต้นทุน หรือสต็อกที่ยังไม่มีแหล่งข้อมูลจริง

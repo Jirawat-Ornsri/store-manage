@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { connection } from "next/server";
 import { ArrowLeft, CircleDashed } from "lucide-react";
 import Link from "next/link";
@@ -14,7 +15,7 @@ const sections: Record<string, { title: string; description: string }> = {
   account: { title: "บัญชีเจ้าของร้าน", description: "ข้อมูลบัญชีที่ใช้เข้าสู่ระบบ" },
 };
 
-export default async function SectionPage({ params }: { params: Promise<{ section: string }> }) {
+async function SectionContent({ params }: { params: Promise<{ section: string }> }) {
   // This route reads authenticated Supabase data and must run at request time.
   // Cache Components otherwise prerenders the route and rejects current-time
   // reads performed by the auth/client stack.
@@ -25,13 +26,16 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
 
   if (section === "recipes") {
     const supabase = await createClient();
-    const [productsResult, inventoryResult, recipeResult] = await Promise.all([
+    const [productsResult, inventoryResult, recipeResult, settingsResult, toppingsResult, packagingResult] = await Promise.all([
       supabase.from("products").select("id,sku,name,price,is_active").order("name"),
       supabase.from("inventory_items").select("id,name,unit,is_active").order("name"),
-      supabase.from("recipe_items").select("id,product_id,inventory_item_id,quantity,unit,is_optional,note").order("created_at"),
+      supabase.from("recipe_items").select("id,product_id,inventory_item_id,quantity,unit,is_optional,note").eq("recipe_type", "base").order("created_at"),
+      supabase.from("product_recipe_settings").select("product_id,required_topping_portions"),
+      supabase.from("topping_options").select("id,product_id,inventory_item_id,portion_grams,is_active").order("created_at"),
+      supabase.from("packaging_recipe_items").select("id,product_id,inventory_item_id,quantity,unit,note").order("created_at"),
     ]);
-    const dataError = productsResult.error?.message ?? inventoryResult.error?.message ?? recipeResult.error?.message ?? null;
-    return <div className="mx-auto max-w-6xl"><RecipeManager products={productsResult.data ?? []} inventoryItems={inventoryResult.data ?? []} recipeItems={recipeResult.data ?? []} dataError={dataError} /></div>;
+    const dataError = productsResult.error?.message ?? inventoryResult.error?.message ?? recipeResult.error?.message ?? settingsResult.error?.message ?? toppingsResult.error?.message ?? packagingResult.error?.message ?? null;
+    return <div className="mx-auto max-w-6xl"><RecipeManager products={productsResult.data ?? []} inventoryItems={inventoryResult.data ?? []} recipeItems={recipeResult.data ?? []} recipeSettings={settingsResult.data ?? []} toppingOptions={toppingsResult.data ?? []} packagingItems={packagingResult.data ?? []} dataError={dataError} /></div>;
   }
 
   if (["categories", "inventory", "products"].includes(section)) {
@@ -83,4 +87,8 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
       </div>
     </div>
   );
+}
+
+export default function SectionPage(props: { params: Promise<{ section: string }> }) {
+  return <Suspense fallback={<div className="mx-auto max-w-5xl"><div className="h-9 w-56 animate-pulse rounded bg-stone-200" /><div className="mt-6 h-72 animate-pulse rounded-2xl bg-stone-100" /><span className="sr-only">กำลังโหลดข้อมูล...</span></div>}><SectionContent {...props} /></Suspense>;
 }

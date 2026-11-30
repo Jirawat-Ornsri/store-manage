@@ -43,3 +43,23 @@ export const recipeItemSchema = z.object({
   is_optional: z.preprocess((value) => value === true || value === "true", z.boolean()),
   note: z.string().trim().max(500, "หมายเหตุต้องไม่เกิน 500 ตัวอักษร").optional(),
 });
+
+export const recipeSettingsSchema = z.object({
+  product_id: z.string().uuid("ไม่พบสินค้า"),
+  required_topping_portions: z.coerce.number().int("จำนวน portions ต้องเป็นจำนวนเต็ม").min(0).max(100),
+});
+
+export const toppingOptionSchema = z.object({
+  product_id: z.string().uuid("ไม่พบสินค้า"),
+  inventory_item_id: z.string().uuid("ไม่พบท็อปปิ้งในคลัง"),
+  portion_grams: z.coerce.number().finite().positive("ปริมาณต่อ portion ต้องมากกว่า 0").max(999999),
+  is_active: z.enum(["true", "false"]).transform((value) => value === "true"),
+});
+
+export const packagingRecipeSchema = z.object({
+  product_id: z.string().uuid("ไม่พบสินค้า"),
+  inventory_item_id: z.string().uuid("ไม่พบบรรจุภัณฑ์ในคลัง"),
+  quantity: z.coerce.number().finite().positive("จำนวนใช้ต้องมากกว่า 0").max(999999999),
+  unit: z.enum(["kg", "g", "L", "ml", "pack", "piece"], { message: "หน่วยไม่ถูกต้อง" }),
+  note: z.string().trim().max(500, "หมายเหตุต้องไม่เกิน 500 ตัวอักษร").optional(),
+});

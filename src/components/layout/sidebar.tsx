@@ -10,12 +10,16 @@ import {
   CircleUserRound,
   LayoutDashboard,
   Tags,
+  ShoppingCart,
+  History,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const items: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/dashboard", label: "ภาพรวม", icon: LayoutDashboard },
+  { href: "/pos", label: "ขายหน้าร้าน", icon: ShoppingCart },
+  { href: "/sales", label: "ประวัติการขาย", icon: History },
   { href: "/inventory", label: "คลังวัตถุดิบ", icon: Boxes },
   { href: "/categories", label: "หมวดหมู่", icon: Tags },
   { href: "/products", label: "สินค้าและราคา", icon: ChartNoAxesCombined },
