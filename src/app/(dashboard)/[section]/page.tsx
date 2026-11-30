@@ -1,6 +1,9 @@
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { ArrowLeft, CircleDashed } from "lucide-react";
 import Link from "next/link";
+import { createClient } from "@/lib/supabase/server";
+import { CategoriesPanel, InventoryPanel, ProductsPanel } from "@/components/catalog/catalog-ui";
 
 const sections: Record<string, { title: string; description: string }> = {
   inventory: { title: "คลังวัตถุดิบ", description: "จัดการรายการวัตถุดิบ บรรจุภัณฑ์ และประวัติการเคลื่อนไหว" },
@@ -11,9 +14,48 @@ const sections: Record<string, { title: string; description: string }> = {
 };
 
 export default async function SectionPage({ params }: { params: Promise<{ section: string }> }) {
+  // This route reads authenticated Supabase data and must run at request time.
+  // Cache Components otherwise prerenders the route and rejects current-time
+  // reads performed by the auth/client stack.
+  await connection();
   const { section } = await params;
   const content = sections[section];
   if (!content) notFound();
+
+  if (["categories", "inventory", "products"].includes(section)) {
+    const supabase = await createClient();
+    let panel;
+    let dataError: string | null = null;
+    if (section === "categories") {
+      const { data, error } = await supabase.from("categories").select("id,name").order("name");
+      dataError = error?.message ?? null;
+      panel = <CategoriesPanel categories={data ?? []} />;
+    } else if (section === "products") {
+      const { data, error } = await supabase.from("products").select("id,sku,name,price,is_active").order("name");
+      dataError = error?.message ?? null;
+      panel = <ProductsPanel products={data ?? []} />;
+    } else {
+      const [categoryResult, itemResult, movementResult] = await Promise.all([
+        supabase.from("categories").select("id,name").order("name"),
+        supabase.from("inventory_items").select("id,name,category_id,unit,current_stock,min_stock,cost_per_unit,is_active").order("name"),
+        supabase.from("stock_movements").select("id,inventory_item_id,quantity_delta,movement_type,note,created_at").order("created_at", { ascending: false }).limit(100),
+      ]);
+      dataError = categoryResult.error?.message ?? itemResult.error?.message ?? movementResult.error?.message ?? null;
+      panel = <InventoryPanel categories={categoryResult.data ?? []} items={itemResult.data ?? []} movements={movementResult.data ?? []} />;
+    }
+
+    return (
+      <div className="mx-auto max-w-5xl space-y-7">
+        <div>
+          <Link href="/dashboard" className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-stone-500 transition hover:text-stone-900"><ArrowLeft className="size-4" /> กลับภาพรวม</Link>
+          <h1 className="text-3xl font-semibold tracking-tight text-stone-900">{content.title}</h1>
+          <p className="mt-2 text-sm text-stone-500">{content.description}</p>
+        </div>
+        {dataError && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">อ่านข้อมูลไม่สำเร็จ: {dataError}. ตรวจ migration, project ref และ allowlist ผู้ใช้ใน Supabase</div>}
+        {panel}
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-4xl space-y-8">

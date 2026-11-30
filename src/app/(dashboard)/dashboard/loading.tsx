@@ -1,0 +1,3 @@
+export default function DashboardLoading() {
+  return <div role="status" className="mx-auto max-w-7xl animate-pulse space-y-7"><div><div className="h-4 w-48 rounded bg-stone-200" /><div className="mt-4 h-9 w-56 rounded bg-stone-200" /><div className="mt-3 h-4 w-80 rounded bg-stone-100" /></div><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 4 }, (_, index) => <div key={index} className="h-36 rounded-2xl bg-white" />)}</div><div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]"><div className="h-80 rounded-2xl bg-white" /><div className="h-80 rounded-2xl bg-white" /></div><span className="sr-only">กำลังโหลดข้อมูล Dashboard...</span></div>;
+}
