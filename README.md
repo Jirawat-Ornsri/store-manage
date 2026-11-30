@@ -84,7 +84,7 @@ proxy.ts                Next.js 16 request proxy
 ## ขั้นตอนถัดไป
 
 1. ตั้งค่า Supabase URL และ Publishable Key ใน `.env.local` และสร้างบัญชีเจ้าของร้าน
-2. ตรวจ project ref ให้ถูกต้อง แล้วรัน migrations `202611300001_core_inventory_products.sql`, `202611300002_recipe_items.sql`, `202611300004_recipe_toppings_packaging.sql` และ `202611300003_sales_pos.sql` ตามลำดับ จากนั้นรัน `supabase/seed.sql`
+2. ตรวจ project ref ให้ถูกต้อง แล้วรัน migrations `202611300001_core_inventory_products.sql`, `202611300002_recipe_items.sql`, `202611300004_recipe_toppings_packaging.sql`, `202611300003_sales_pos.sql`, `202611300005_pos_toppings_packaging.sql` และ `202611300006_sales_cost_snapshot.sql` ตามลำดับ จากนั้นรัน `supabase/seed.sql`
 3. เพิ่ม UUID บัญชีเจ้าของร้านใน `authorized_users` และตรวจ RLS ตาม `supabase/README.md`
 4. ยืนยันหน่วยซื้อจริง, จำนวนชิ้นต่อแพ็ก, สูตร, ราคาซื้อ, สต็อกเริ่มต้น และระดับเตือนขั้นต่ำก่อนเปิดคำนวณหรือตัดสต็อก
 

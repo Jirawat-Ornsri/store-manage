@@ -15,7 +15,7 @@ export async function recordSale(_previous: SaleActionState, formData: FormData)
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "กรุณาเข้าสู่ระบบอีกครั้ง" };
 
-  const { data, error } = await supabase.rpc("record_sale", {
+  const { data, error } = await supabase.rpc("record_sale_with_cost", {
     p_client_token: parsed.data.client_token,
     p_payment_method: parsed.data.payment_method,
     p_amount_received: parsed.data.amount_received,
@@ -24,8 +24,8 @@ export async function recordSale(_previous: SaleActionState, formData: FormData)
   if (error) {
     const message = error.message.toLowerCase();
     console.error("record_sale RPC failed", { code: error.code, message: error.message, details: error.details, hint: error.hint });
-    if (message.includes("record_sale") && (message.includes("does not exist") || message.includes("not found"))) {
-      return { error: "ยังไม่ได้ติดตั้ง migration POS: กรุณารัน 202611300003_sales_pos.sql ใน Supabase ก่อน" };
+    if ((message.includes("record_sale") || message.includes("record_sale_with_cost")) && (message.includes("does not exist") || message.includes("not found"))) {
+      return { error: "ยังไม่ได้ติดตั้ง migration POS ล่าสุด: กรุณารัน 202611300006_sales_cost_snapshot.sql ใน Supabase ก่อน" };
     }
     if (message.includes("not authorized") || error.code === "42501") {
       return { error: "บัญชีนี้ยังไม่มีสิทธิ์เจ้าของร้านใน Supabase: เพิ่ม UUID ในตาราง authorized_users ก่อน" };

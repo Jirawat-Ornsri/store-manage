@@ -14,7 +14,11 @@ The repository contains a migration and a non-destructive seed. Neither has been
 
 7. Apply `migrations/202611300003_sales_pos.sql` after the core and recipe migrations. It creates the append-only `sales`/`sale_items` tables, RLS read policies, a receipt sequence, and the `record_sale` RPC. The RPC validates payment, snapshots product name/SKU/price, prevents duplicate submissions with a client token, and only deducts stock when every recipe item is configured with a matching active unit and sufficient stock. It does not guess conversions or recipe quantities. If a recipe is not ready, the sale is saved with `not_deducted_recipe_not_ready` and no stock movement is created.
 
-8. In **Authentication → Users**, create or identify the owner account. Copy its UUID, then in SQL Editor run this statement with that UUID:
+8. Apply `migrations/202611300005_pos_toppings_packaging.sql` after `202611300003_sales_pos.sql`. It adds topping selections to sale-item history and replaces the POS RPC so one sale can validate and deduct Base Recipe, selected Toppings, and Packaging Recipe atomically.
+
+9. Apply `migrations/202611300006_sales_cost_snapshot.sql` after the POS migrations. New sales then snapshot total cost and gross profit from the configured Base/Toppings/Packaging recipes and Inventory cost per unit. Existing sales are not recalculated retroactively.
+
+10. In **Authentication → Users**, create or identify the owner account. Copy its UUID, then in SQL Editor run this statement with that UUID:
 
    ```sql
    insert into public.authorized_users(user_id)
@@ -23,7 +27,7 @@ The repository contains a migration and a non-destructive seed. Neither has been
    ```
 
    This allowlist is deliberately not self-service. Only project administrators should add accounts.
-9. Run `seed.sql` in the same verified project. It inserts the three categories, two confirmed products, and fourteen named inventory items with no unit, stock, minimum stock, or cost. It uses `ON CONFLICT DO NOTHING` and will not overwrite existing records.
+11. Run `seed.sql` in the same verified project. It inserts the three categories, two confirmed products, and fourteen named inventory items with no unit, stock, minimum stock, or cost. It uses `ON CONFLICT DO NOTHING` and will not overwrite existing records.
 
 ## RLS checks
 
