@@ -39,14 +39,23 @@ export async function mutateCatalog(_previous: ActionState, formData: FormData):
     const { error } = await query;
     if (error) return failed(error.code === "23505" ? "SKU นี้มีแล้ว" : "บันทึกสินค้าไม่สำเร็จ");
   } else if (entity === "inventory") {
-    const parsed = inventorySchema.safeParse({ name: field(formData, "name"), category_id: field(formData, "category_id"), unit: field(formData, "unit") || undefined, min_stock: field(formData, "min_stock"), cost_per_unit: field(formData, "cost_per_unit"), is_active: field(formData, "is_active") });
+    const purchasePrice = String(field(formData, "purchase_price")).trim();
+    const purchaseQuantity = String(field(formData, "purchase_quantity")).trim();
+    let costPerUnit = field(formData, "cost_per_unit");
+    if (purchasePrice || purchaseQuantity) {
+      const price = Number(purchasePrice);
+      const quantity = Number(purchaseQuantity);
+      if (!purchasePrice || !purchaseQuantity || !Number.isFinite(price) || price < 0 || !Number.isFinite(quantity) || quantity <= 0) return failed("กรุณาระบุราคาซื้อและจำนวนซื้อให้ถูกต้อง");
+      costPerUnit = (price / quantity).toFixed(4);
+    }
+    const parsed = inventorySchema.safeParse({ name: field(formData, "name"), category_id: field(formData, "category_id"), unit: field(formData, "unit") || undefined, min_stock: field(formData, "min_stock"), cost_per_unit: costPerUnit, is_active: field(formData, "is_active") });
     if (!parsed.success) return failed(parsed.error.issues[0]?.message ?? "ข้อมูลคลังไม่ถูกต้อง");
     if (id) {
       // Selecting the affected id is intentional: PostgREST can return no
       // error when RLS filters an UPDATE to zero rows.
       const { data, error } = await supabase
         .from("inventory_items")
-        .update(parsed.data)
+        .update({ ...parsed.data, purchase_price: purchasePrice ? Number(purchasePrice) : null, purchase_quantity: purchaseQuantity ? Number(purchaseQuantity) : null })
         .eq("id", id)
         .select("id");
       if (error) {
@@ -56,7 +65,7 @@ export async function mutateCatalog(_previous: ActionState, formData: FormData):
       }
       if (!data?.length) return failed("แก้ไขไม่สำเร็จ: ไม่พบรายการ หรือบัญชีนี้ยังไม่ได้รับอนุญาต");
     } else {
-      const { error } = await supabase.from("inventory_items").insert(parsed.data);
+      const { error } = await supabase.from("inventory_items").insert({ ...parsed.data, purchase_price: purchasePrice ? Number(purchasePrice) : null, purchase_quantity: purchaseQuantity ? Number(purchaseQuantity) : null });
       if (error) return failed(`เพิ่มรายการคลังไม่สำเร็จ: ${error.message}`);
     }
   } else return failed("ไม่รู้จักประเภทรายการ");

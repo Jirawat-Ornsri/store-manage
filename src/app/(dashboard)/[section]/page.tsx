@@ -53,7 +53,7 @@ async function SectionContent({ params }: { params: Promise<{ section: string }>
     } else {
       const [categoryResult, itemResult, movementResult] = await Promise.all([
         supabase.from("categories").select("id,name").order("name"),
-        supabase.from("inventory_items").select("id,name,category_id,unit,current_stock,min_stock,cost_per_unit,is_active").order("name"),
+        supabase.from("inventory_items").select("id,name,category_id,unit,current_stock,min_stock,cost_per_unit,purchase_price,purchase_quantity,is_active").order("name"),
         supabase.from("stock_movements").select("id,inventory_item_id,quantity_delta,movement_type,note,created_at").order("created_at", { ascending: false }).limit(100),
       ]);
       dataError = categoryResult.error?.message ?? itemResult.error?.message ?? movementResult.error?.message ?? null;

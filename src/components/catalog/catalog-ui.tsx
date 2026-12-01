@@ -1,16 +1,17 @@
 "use client";
 
 import { useActionState, useEffect, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { Boxes, ChefHat, Cherry, PackageCheck } from "lucide-react";
 import { mutateCatalog, recordStockMovement, type ActionState } from "@/app/(dashboard)/catalog-actions";
 
 type Category = { id: string; name: string };
-type InventoryItem = { id: string; name: string; category_id: string; unit: string | null; current_stock: number | null; min_stock: number | null; cost_per_unit: number | null; is_active: boolean };
+type InventoryItem = { id: string; name: string; category_id: string; unit: string | null; current_stock: number | null; min_stock: number | null; cost_per_unit: number | null; purchase_price: number | null; purchase_quantity: number | null; is_active: boolean };
 type Product = { id: string; sku: string; name: string; price: number; is_active: boolean };
 type Movement = { id: string; inventory_item_id: string; quantity_delta: number; movement_type: string; note: string | null; created_at: string };
 
-const input = "mt-1 w-full rounded-md border border-[#e0e0e0] bg-[#fcfcfc] px-3 py-2 text-sm text-[#202020] outline-none focus:border-[#2563eb] focus:ring-2 focus:ring-[#e0ecfc]";
+const input = "mt-1 box-border w-full max-w-full min-w-0 rounded-md border border-[#e0e0e0] bg-[#fcfcfc] px-3 py-2 text-sm text-[#202020] outline-none focus:border-[#2563eb] focus:ring-2 focus:ring-[#e0ecfc]";
 const button = "rounded-full bg-[#2563eb] px-4 py-2 text-sm font-semibold text-white shadow-[0_4px_10px_rgba(0,0,0,0.05)] hover:bg-[#1d4ed8] disabled:opacity-50";
 
 function Feedback({ state }: { state: ActionState }) {
@@ -27,7 +28,8 @@ function FormMessage({ state }: { state: ActionState }) { return <Feedback state
 
 function CatalogForm({ entity, id, children, submitLabel, onSuccess }: { entity: string; id?: string; children: ReactNode; submitLabel: string; onSuccess?: () => void }) {
   const [state, action] = useActionState(mutateCatalog, {});
-  useEffect(() => { if (state.success) onSuccess?.(); }, [state.success, onSuccess]);
+  const router = useRouter();
+  useEffect(() => { if (state.success) { router.refresh(); onSuccess?.(); } }, [state.success, onSuccess, router]);
   return <form action={action} className="space-y-3 rounded-xl border border-stone-100 bg-stone-50/70 p-4">
     <input type="hidden" name="entity" value={entity} /><input type="hidden" name="id" value={id ?? ""} />
     {children}
@@ -50,9 +52,9 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
-  return <div className="fixed inset-0 z-50 grid place-items-center bg-stone-950/40 p-4" role="dialog" aria-modal="true" aria-label={title}>
+  return <div className="fixed inset-0 z-50 flex items-start justify-center overflow-x-hidden overflow-y-auto bg-stone-950/40 p-3 pb-8 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title}>
     <button type="button" aria-label="ปิดหน้าต่าง" className="absolute inset-0 cursor-default" onClick={onClose} />
-    <div className="relative z-10 max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+    <div className="relative z-10 mt-0 box-border min-w-0 w-full max-w-2xl overflow-visible rounded-2xl bg-white p-4 shadow-2xl sm:mt-0 sm:max-h-[calc(100vh-2rem)] sm:overflow-y-auto sm:p-6">
       <div className="mb-4 flex items-center justify-between gap-4"><h2 className="text-lg font-semibold text-stone-900">{title}</h2><button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xl leading-none text-stone-400 hover:bg-stone-100 hover:text-stone-700" aria-label="ปิด">×</button></div>
       {children}
     </div>
@@ -60,7 +62,13 @@ function Modal({ title, children, onClose }: { title: string; children: ReactNod
 }
 
 function InventoryFields({ categories, item }: { categories: Category[]; item?: InventoryItem }) {
-  return <div className="grid gap-3 sm:grid-cols-2"><Field label="ชื่อรายการ"><input className={input} name="name" defaultValue={item?.name} required maxLength={120} /></Field><Field label="หมวดหมู่"><select className={input} name="category_id" required defaultValue={item?.category_id ?? ""}><option value="" disabled>เลือกหมวดหมู่</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></Field><Field label="หน่วย (เว้นว่างได้จนกว่าจะยืนยัน)"><select className={input} name="unit" defaultValue={item?.unit ?? ""}><option value="">ยังไม่ระบุ</option>{["kg", "g", "L", "ml", "pack", "piece"].map((unit) => <option key={unit}>{unit}</option>)}</select></Field><Field label="จุดเตือนขั้นต่ำ (ถ้าทราบ)"><input className={input} name="min_stock" type="number" min="0" step="0.001" defaultValue={item?.min_stock ?? ""} /></Field><Field label="ต้นทุนต่อหน่วย (ถ้าทราบ)"><input className={input} name="cost_per_unit" type="number" min="0" step="0.0001" defaultValue={item?.cost_per_unit ?? ""} /></Field><Field label="สถานะ"><select className={input} name="is_active" defaultValue={String(item?.is_active ?? true)}><option value="true">ใช้งาน</option><option value="false">ปิดใช้งาน</option></select></Field></div>;
+  const [purchasePrice, setPurchasePrice] = useState(item?.purchase_price !== null && item?.purchase_price !== undefined ? String(item.purchase_price) : "");
+  const [purchaseQuantity, setPurchaseQuantity] = useState(item?.purchase_quantity !== null && item?.purchase_quantity !== undefined ? String(item.purchase_quantity) : "");
+  const [purchaseUnit, setPurchaseUnit] = useState(item?.unit ?? "");
+  const price = Number(purchasePrice);
+  const quantity = Number(purchaseQuantity);
+  const calculatedCost = price >= 0 && quantity > 0 ? String(Number((price / quantity).toFixed(4))) : "";
+  return <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2"><Field label="ชื่อรายการ"><input className={input} name="name" defaultValue={item?.name} required maxLength={120} /></Field><Field label="หมวดหมู่"><select className={input} name="category_id" required defaultValue={item?.category_id ?? ""}><option value="" disabled>เลือกหมวดหมู่</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></Field><Field label="จุดเตือนขั้นต่ำ (ถ้าทราบ)"><input className={input} name="min_stock" type="number" min="0" step="0.001" defaultValue={item?.min_stock ?? ""} /></Field><Field label="ราคาซื้อ"><input className={input} name="purchase_price" type="number" min="0" step="0.01" value={purchasePrice} onChange={(event) => setPurchasePrice(event.target.value)} placeholder="เช่น 14.90" /></Field><Field label="จำนวนที่ซื้อ + หน่วย"><div className="flex min-w-0 gap-2"><input className={`${input} !w-auto min-w-0 flex-1`} name="purchase_quantity" type="number" min="0.001" step="0.001" value={purchaseQuantity} onChange={(event) => setPurchaseQuantity(event.target.value)} placeholder="เช่น 100" /><select className={`${input} !w-20 shrink-0 sm:!w-28`} name="unit" value={purchaseUnit} onChange={(event) => setPurchaseUnit(event.target.value)} aria-label="หน่วยของจำนวนซื้อ"><option value="">หน่วย</option>{["kg", "g", "L", "ml", "pack", "piece"].map((unit) => <option key={unit}>{unit}</option>)}</select></div></Field><Field label="ต้นทุนต่อหน่วย (คำนวณอัตโนมัติ)"><input className={`${input} bg-stone-100`} name="cost_per_unit" type="number" step="0.0001" value={calculatedCost} readOnly placeholder="ราคาซื้อ ÷ จำนวนซื้อ" /><p className="mt-1 text-xs text-stone-500">{calculatedCost ? `${purchasePrice} ÷ ${purchaseQuantity} = ${calculatedCost} บาท/${purchaseUnit || "หน่วย"}` : "กรอกราคาซื้อและจำนวนซื้อเพื่อคำนวณ"}</p></Field><Field label="สถานะ"><select className={input} name="is_active" defaultValue={String(item?.is_active ?? true)}><option value="true">ใช้งาน</option><option value="false">ปิดใช้งาน</option></select></Field></div>;
 }
 
 function InventoryEditorModal({ categories, item, onClose }: { categories: Category[]; item?: InventoryItem; onClose: () => void }) {

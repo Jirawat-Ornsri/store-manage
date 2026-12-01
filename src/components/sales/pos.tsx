@@ -1,48 +1,611 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
-import { ArrowRightLeft, Banknote, Check, Minus, Plus, Receipt, Trash2, X } from "lucide-react";
+import {
+  ArrowRightLeft,
+  Banknote,
+  Check,
+  Minus,
+  Pencil,
+  Plus,
+  Receipt,
+  Trash2,
+} from "lucide-react";
 import { recordSale } from "@/app/(dashboard)/sales-actions";
+import {
+  deleteFavoriteSet,
+  saveFavoriteSet,
+} from "@/app/(dashboard)/favorite-set-actions";
+import {
+  addTopping,
+  lineSignature,
+  selectedPortions,
+  type ToppingSelection,
+} from "./pos-model";
 import type { SaleActionState } from "@/lib/validation/sales";
 
-type ToppingOption = { id: string; inventory_item_id: string; name: string; unit: string | null; portion_grams: number | string };
-type Product = { id: string; sku: string; name: string; price: number | string; required_topping_portions: number; topping_options: ToppingOption[] };
-type ToppingSelection = { inventory_item_id: string; name: string; portions: number };
-type CartItem = Product & { line_id: string; quantity: number; toppings: ToppingSelection[] };
-const input = "mt-1 w-full rounded-xl border border-[#e0e0e0] bg-[#fcfcfc] px-3 py-2.5 text-sm text-[#202020] outline-none focus:border-[#2563eb] focus:ring-2 focus:ring-[#e0ecfc]";
-const button = "inline-flex items-center justify-center gap-2 rounded-full bg-[#2563eb] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-50";
-const money = (value: number | string) => Number(value).toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+type ToppingOption = {
+  id: string;
+  inventory_item_id: string;
+  name: string;
+  unit: string | null;
+  portion_grams: number | string;
+};
+type FavoriteSet = { id: string; name: string; toppings: ToppingSelection[] };
+type Product = {
+  id: string;
+  sku: string;
+  name: string;
+  price: number | string;
+  required_topping_portions: number;
+  topping_options: ToppingOption[];
+};
+type CartItem = Product & {
+  line_id: string;
+  quantity: number;
+  toppings: ToppingSelection[];
+};
+const money = (value: number | string) =>
+  Number(value).toLocaleString("th-TH", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 
-function SubmitButton({ disabled }: { disabled: boolean }) { const { pending } = useFormStatus(); return <button className={`${button} w-full py-3 text-base`} disabled={disabled || pending}>{pending ? "กำลังบันทึก..." : "บันทึกการขาย"}</button>; }
-
-function ToppingPicker({ product, onCancel, onConfirm }: { product: Product; onCancel: () => void; onConfirm: (toppings: ToppingSelection[]) => void }) {
-  const [counts, setCounts] = useState<Record<string, number>>({});
-  const selectedCount = Object.values(counts).reduce((sum, value) => sum + value, 0);
-  const change = (id: string, delta: number) => setCounts((current) => ({ ...current, [id]: Math.max(0, (current[id] ?? 0) + delta) }));
-  return <div className="fixed inset-0 z-50 grid place-items-center bg-stone-950/40 p-4" role="dialog" aria-modal="true" aria-label="เลือกท็อปปิ้ง"><div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-medium tracking-[0.15em] text-[#838383]">เลือกท็อปปิ้ง</p><h2 className="mt-1 text-xl font-semibold text-[#202020]">{product.name}</h2><p className="mt-1 text-sm text-[#838383]">ต้องเลือก {product.required_topping_portions} portions · เลือกซ้ำได้</p></div><button type="button" onClick={onCancel} aria-label="ปิด" className="rounded-lg p-2 text-stone-400 hover:bg-stone-100"><X className="size-5" /></button></div><div className="mt-5 space-y-2">{product.topping_options.map((option) => { const count = counts[option.inventory_item_id] ?? 0; return <div key={option.id} className="flex items-center justify-between gap-3 rounded-xl border border-[#e0e0e0] p-3"><div><p className="font-medium text-[#202020]">{option.name}</p><p className="mt-1 text-xs text-[#838383]">1 portion = {option.portion_grams} g{option.unit === "kg" ? ` (${(Number(option.portion_grams) / 1000).toFixed(4)} kg)` : ""}</p></div><div className="flex items-center gap-2"><button type="button" onClick={() => change(option.inventory_item_id, -1)} disabled={count === 0} className="grid size-8 place-items-center rounded-full border border-[#e0e0e0] disabled:opacity-40"><Minus className="size-4" /></button><span className="w-6 text-center font-semibold">{count}</span><button type="button" onClick={() => change(option.inventory_item_id, 1)} disabled={selectedCount >= product.required_topping_portions} className="grid size-8 place-items-center rounded-full border border-[#e0e0e0] disabled:opacity-40"><Plus className="size-4" /></button></div></div>; })}</div>{product.topping_options.length === 0 && <p className="mt-5 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">ยังไม่มี topping option ที่ใช้งานได้สำหรับสินค้านี้</p>}<div className="mt-5 flex items-center justify-between border-t border-[#e0e0e0] pt-4"><span className={`text-sm ${selectedCount === product.required_topping_portions ? "text-emerald-700" : "text-amber-700"}`}>เลือกแล้ว {selectedCount}/{product.required_topping_portions} portions</span><button type="button" disabled={selectedCount !== product.required_topping_portions} onClick={() => onConfirm(product.topping_options.flatMap((option) => counts[option.inventory_item_id] ? [{ inventory_item_id: option.inventory_item_id, name: option.name, portions: counts[option.inventory_item_id] }] : []))} className={button}><Check className="size-4" />เพิ่มลงรายการ</button></div></div></div>;
+function SubmitButton({ disabled }: { disabled: boolean }) {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      className="min-h-14 w-full rounded-2xl bg-[#202020] px-5 text-lg font-bold text-white shadow-sm transition hover:bg-[#2563eb] disabled:cursor-not-allowed disabled:opacity-40"
+      disabled={disabled || pending}
+    >
+      {pending ? "กำลังบันทึก..." : "รับชำระเงินและจบการขาย"}
+    </button>
+  );
+}
+function FavoriteEditor({
+  selected,
+  toppings,
+  onClose,
+}: {
+  selected: FavoriteSet | null;
+  toppings: ToppingSelection[];
+  onClose: () => void;
+}) {
+  return (
+    <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-blue-950">
+            {selected ? "แก้ไขชุดโปรด" : "บันทึกชุดโปรด"}
+          </p>
+          <p className="mt-1 text-xs text-blue-800">
+            บันทึก topping ที่เลือกอยู่เพื่อใช้ครั้งถัดไป
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-full px-3 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-100"
+        >
+          ปิด
+        </button>
+      </div>
+      <form action={saveFavoriteSet} className="mt-3 flex gap-2">
+        <input type="hidden" name="id" value={selected?.id ?? ""} />
+        <input
+          type="hidden"
+          name="toppings"
+          value={JSON.stringify(
+            toppings.map(({ inventory_item_id, portions }) => ({
+              inventory_item_id,
+              portions,
+            })),
+          )}
+        />
+        <input
+          name="name"
+          defaultValue={selected?.name ?? "ชุดโปรดใหม่"}
+          className="min-w-0 flex-1 rounded-xl border border-blue-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500"
+        />
+        <button className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white">
+          บันทึก
+        </button>
+      </form>
+    </div>
+  );
 }
 
-export function PosScreen({ products }: { products: Product[] }) {
+export function PosScreen({
+  products,
+  favoriteSets,
+}: {
+  products: Product[];
+  favoriteSets: FavoriteSet[];
+}) {
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [picker, setPicker] = useState<Product | null>(null);
+  const [active, setActive] = useState<Product | null>(null);
+  const [draftToppings, setDraftToppings] = useState<ToppingSelection[]>([]);
+  const [editingFavorite, setEditingFavorite] = useState<FavoriteSet | null>(
+    null,
+  );
+  const [showFavoriteEditor, setShowFavoriteEditor] = useState(false);
   const [payment, setPayment] = useState<"cash" | "transfer">("cash");
   const [received, setReceived] = useState("");
   const [clientToken, setClientToken] = useState(() => crypto.randomUUID());
-  const [state, action] = useActionState<SaleActionState, FormData>(recordSale, {});
+  const [state, action] = useActionState<SaleActionState, FormData>(
+    recordSale,
+    {},
+  );
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
-  const total = useMemo(() => cart.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0), [cart]);
+  const total = useMemo(
+    () =>
+      cart.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0),
+    [cart],
+  );
   const receivedAmount = payment === "transfer" ? total : Number(received || 0);
   const change = Math.max(0, receivedAmount - total);
   const canSubmit = cart.length > 0 && receivedAmount >= total && total > 0;
-
-  function add(product: Product, toppings: ToppingSelection[]) { const signature = `${product.id}:${toppings.map((item) => `${item.inventory_item_id}-${item.portions}`).sort().join(",")}`; setCart((items) => items.some((item) => item.line_id === signature) ? items.map((item) => item.line_id === signature ? { ...item, quantity: item.quantity + 1 } : item) : [...items, { ...product, line_id: signature, quantity: 1, toppings }]); setPicker(null); }
-  function choose(product: Product) { if (product.required_topping_portions > 0) setPicker(product); else add(product, []); }
-  function update(lineId: string, delta: number) { setCart((items) => items.flatMap((item) => item.line_id !== lineId ? [item] : item.quantity + delta <= 0 ? [] : [{ ...item, quantity: item.quantity + delta }])); }
-  function startNewSale() { setCart([]); setReceived(""); setPayment("cash"); setPicker(null); setClientToken(crypto.randomUUID()); }
-  // Reset the local POS draft only after the server action confirms success.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { if (state.success) startNewSale(); }, [state.success]);
-
-  return <div className="mx-auto max-w-7xl space-y-7"><div><p className="text-[11px] font-medium tracking-[0.2em] text-[#838383]">POINT OF SALE</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-[#202020]">ขายหน้าร้าน</h1><p className="mt-2 text-sm text-[#838383]">แตะสินค้า เลือกท็อปปิ้ง แล้วรับชำระเงินจากลูกค้า</p></div>{state.success && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"><div><p className="font-semibold">{state.success} · ใบเสร็จ {state.receipt_number}</p><p className="mt-1">ยอด {money(state.subtotal ?? total)} บาท · เงินทอน {money(state.change_amount ?? 0)} บาท{state.stock_status === "not_deducted_recipe_not_ready" && " · สูตร/สต็อกยังไม่พร้อม จึงยังไม่ตัดสต็อก"}</p></div><button type="button" onClick={startNewSale} className="rounded-full border border-emerald-300 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">เริ่มรายการใหม่</button></div>}{state.error && <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{state.error}</div>}<div className="grid gap-6 xl:grid-cols-[1.35fr_0.85fr]"><section className="rounded-2xl border border-[#e0e0e0] bg-[#fcfcfc] p-5 md:p-6"><div className="mb-5 flex items-center justify-between"><div><h2 className="text-lg font-semibold text-[#202020]">สินค้าเปิดขาย</h2><p className="mt-1 text-sm text-[#838383]">เลือกสินค้าเพื่อเริ่มรายการ</p></div><span className="rounded-full bg-[#e0ecfc] px-3 py-1 text-xs font-semibold text-[#2563eb]">{products.length} รายการ</span></div><div className="grid gap-3 sm:grid-cols-2">{products.map((product) => <button key={product.id} type="button" onClick={() => choose(product)} className="group rounded-2xl border border-[#e0e0e0] p-4 text-left transition hover:border-[#2563eb] hover:bg-[#f8fbff]"><div className="flex items-start justify-between gap-3"><span className="rounded-md bg-[#f0f0f0] px-2 py-1 font-mono text-xs text-[#646464]">{product.sku}</span><Plus className="size-5 text-[#2563eb]" /></div><p className="mt-5 font-semibold text-[#202020]">{product.name}</p><p className="mt-2 text-lg font-bold text-[#2563eb]">{money(product.price)} บาท</p><p className="mt-1 text-xs text-[#838383]">{product.required_topping_portions ? `เลือกท็อปปิ้ง ${product.required_topping_portions} portions` : "ไม่มี topping ที่ต้องเลือก"}</p></button>)}</div>{products.length === 0 && <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-800">ยังไม่มีสินค้าเปิดขาย</p>}</section><section className="rounded-2xl border border-[#e0e0e0] bg-[#fcfcfc] p-5 md:p-6"><div className="mb-5 flex items-center justify-between"><div><h2 className="text-lg font-semibold text-[#202020]">รายการขาย</h2><p className="mt-1 text-sm text-[#838383]">{totalItems} รายการสินค้า</p></div><Receipt className="size-5 text-[#838383]" /></div>{cart.length === 0 ? <div className="grid min-h-52 place-items-center rounded-xl border border-dashed border-[#e0e0e0] text-center text-sm text-[#838383]">ยังไม่มีสินค้า<br />แตะสินค้าด้านซ้ายเพื่อเริ่มขาย</div> : <div className="space-y-3">{cart.map((item) => <div key={item.line_id} className="rounded-xl bg-[#f7f7f7] p-3"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate text-sm font-semibold text-[#202020]">{item.name}</p><p className="mt-1 text-xs text-[#838383]">{item.sku} · {money(item.price)} บาท</p>{item.toppings.length > 0 && <p className="mt-2 text-xs text-[#646464]">ท็อปปิ้ง: {item.toppings.map((topping) => `${topping.name} ×${topping.portions}`).join(", ")}</p>}</div><button type="button" aria-label={`ลบ ${item.name}`} onClick={() => update(item.line_id, -item.quantity)} className="rounded-lg p-1.5 text-[#838383] hover:bg-red-50 hover:text-red-600"><Trash2 className="size-4" /></button></div><div className="mt-3 flex items-center justify-between"><div className="flex items-center gap-2"><button type="button" aria-label="ลดจำนวน" onClick={() => update(item.line_id, -1)} className="grid size-8 place-items-center rounded-full border border-[#e0e0e0] bg-white"><Minus className="size-4" /></button><span className="w-7 text-center text-sm font-semibold">{item.quantity}</span><button type="button" aria-label="เพิ่มจำนวน" onClick={() => update(item.line_id, 1)} className="grid size-8 place-items-center rounded-full border border-[#e0e0e0] bg-white"><Plus className="size-4" /></button></div><p className="font-semibold text-[#202020]">{money(Number(item.price) * item.quantity)} บาท</p></div></div>)}</div>}<div className="mt-5 border-t border-[#e0e0e0] pt-4"><div className="flex items-center justify-between text-sm text-[#646464]"><span>รวม {totalItems} ชิ้น</span><span className="text-2xl font-bold text-[#202020]">{money(total)} บาท</span></div><div className="mt-5 grid grid-cols-2 gap-2"><button type="button" onClick={() => setPayment("cash")} className={`flex items-center justify-center gap-2 rounded-xl border p-3 text-sm font-semibold ${payment === "cash" ? "border-[#2563eb] bg-[#e0ecfc] text-[#2563eb]" : "border-[#e0e0e0] text-[#646464]"}`}><Banknote className="size-4" />เงินสด</button><button type="button" onClick={() => setPayment("transfer")} className={`flex items-center justify-center gap-2 rounded-xl border p-3 text-sm font-semibold ${payment === "transfer" ? "border-[#2563eb] bg-[#e0ecfc] text-[#2563eb]" : "border-[#e0e0e0] text-[#646464]"}`}><ArrowRightLeft className="size-4" />เงินโอน</button></div>{payment === "cash" && <label className="mt-4 block text-sm font-medium text-[#646464]">ลูกค้าจ่ายเงิน<input className={input} type="number" min="0" step="0.01" value={received} onChange={(event) => setReceived(event.target.value)} placeholder="0.00" /><span className={`mt-2 block text-sm ${receivedAmount >= total ? "text-emerald-700" : "text-red-700"}`}>{receivedAmount >= total ? `เงินทอน ${money(change)} บาท` : `ขาดอีก ${money(total - receivedAmount)} บาท`}</span></label>}{payment === "transfer" && <p className="mt-4 rounded-xl bg-[#f0f0f0] p-3 text-sm text-[#646464]">ระบบจะบันทึกยอดโอนเท่ากับยอดขาย {money(total)} บาท</p>}<form action={action} className="mt-5"><input type="hidden" name="payload" value={JSON.stringify({ client_token: clientToken, payment_method: payment, amount_received: receivedAmount, items: cart.map((item) => ({ product_id: item.id, quantity: item.quantity, toppings: item.toppings.map((topping) => ({ inventory_item_id: topping.inventory_item_id, portions: topping.portions, name: topping.name })) })) })} /><SubmitButton disabled={!canSubmit} /></form><p className="mt-3 text-center text-xs text-[#838383]">เมื่อบันทึกแล้วจะไม่สามารถแก้ไขยอดขายย้อนหลังจากหน้านี้</p></div></section></div>{picker && <ToppingPicker product={picker} onCancel={() => setPicker(null)} onConfirm={(toppings) => add(picker, toppings)} />}</div>;
+  function addLine(product: Product, toppings: ToppingSelection[]) {
+    const signature = lineSignature(product.id, toppings);
+    setCart((items) =>
+      items.some((item) => item.line_id === signature)
+        ? items.map((item) =>
+            item.line_id === signature
+              ? { ...item, quantity: item.quantity + 1 }
+              : item,
+          )
+        : [...items, { ...product, line_id: signature, quantity: 1, toppings }],
+    );
+  }
+  function choose(product: Product) {
+    setActive(product);
+    setDraftToppings([]);
+    if (product.required_topping_portions === 0) {
+      addLine(product, []);
+      setActive(null);
+    }
+  }
+  function confirmToppings() {
+    if (
+      active &&
+      selectedPortions(draftToppings) === active.required_topping_portions
+    ) {
+      addLine(active, draftToppings);
+      setActive(null);
+      setDraftToppings([]);
+    }
+  }
+  function update(lineId: string, delta: number) {
+    setCart((items) =>
+      items.flatMap((item) =>
+        item.line_id !== lineId
+          ? [item]
+          : item.quantity + delta <= 0
+            ? []
+            : [{ ...item, quantity: item.quantity + delta }],
+      ),
+    );
+  }
+  function editLine(item: CartItem) {
+    setActive(item);
+    setDraftToppings(item.toppings);
+    setCart((items) =>
+      items.filter((current) => current.line_id !== item.line_id),
+    );
+  }
+  function reset() {
+    setCart([]);
+    setReceived("");
+    setPayment("cash");
+    setActive(null);
+    setDraftToppings([]);
+    setClientToken(crypto.randomUUID());
+  }
+  useEffect(() => {
+    if (!state.success) return;
+    const timer = window.setTimeout(reset, 0);
+    return () => window.clearTimeout(timer);
+  }, [state.success]);
+  return (
+    <div className="mx-auto max-w-7xl space-y-5 pb-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-semibold tracking-[0.2em] text-[#838383]">
+            QUICK POS
+          </p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#202020]">
+            ขายด่วน
+          </h1>
+          <p className="mt-1 text-sm text-[#838383]">
+            แตะสินค้า เลือก topping แล้วรับเงินได้ทันที
+          </p>
+        </div>
+        <div className="rounded-full bg-blue-50 px-4 py-2 text-sm font-bold text-blue-700">
+          {totalItems} แก้ว · {money(total)} บาท
+        </div>
+      </div>
+      {state.success && (
+        <div
+          role="status"
+          className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"
+        >
+          <p className="font-bold">
+            {state.success} · {state.receipt_number}
+          </p>
+          <p className="mt-1">
+            ยอด {money(state.subtotal ?? total)} บาท · เงินทอน{" "}
+            {money(state.change_amount ?? 0)} บาท
+            {state.stock_status === "not_deducted_recipe_not_ready" &&
+              " · สูตร/สต็อกยังไม่พร้อม จึงยังไม่ตัดสต็อก"}
+          </p>
+        </div>
+      )}
+      {state.error && (
+        <div
+          role="alert"
+          className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+        >
+          {state.error}
+        </div>
+      )}
+      <div className="grid gap-5 xl:grid-cols-[1.15fr_0.85fr]">
+        <section className="space-y-5">
+          <div className="rounded-2xl border border-[#e0e0e0] bg-white p-4 sm:p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-bold">เลือกขนาดแก้ว</h2>
+                <p className="mt-1 text-xs text-[#838383]">
+                  แตะแล้วเริ่มจัดแก้วทันที
+                </p>
+              </div>
+              <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-bold">
+                {products.length} รายการ
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {products.map((product) => (
+                <button
+                  key={product.id}
+                  type="button"
+                  onClick={() => choose(product)}
+                  className={`min-h-28 rounded-2xl border-2 p-4 text-left transition active:scale-[.98] ${active?.id === product.id ? "border-blue-600 bg-blue-50" : "border-stone-200 bg-stone-50 hover:border-blue-400"}`}
+                >
+                  <div className="flex items-start justify-between">
+                    <span className="font-mono text-xs text-stone-500">
+                      {product.sku}
+                    </span>
+                    <Plus className="size-5 text-blue-600" />
+                  </div>
+                  <p className="mt-3 text-lg font-bold">{product.name}</p>
+                  <p className="mt-1 text-xl font-bold text-blue-700">
+                    {money(product.price)} บาท
+                  </p>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[#e0e0e0] bg-white p-4 sm:p-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-bold">ชุดท็อปปิ้งยอดนิยม</h2>
+                <p className="mt-1 text-xs text-[#838383]">
+                  เลือกใช้กับแก้วที่กำลังจัด หรือแก้ไขชุดได้
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={!active}
+                onClick={() => {
+                  setEditingFavorite(null);
+                  setShowFavoriteEditor(true);
+                }}
+                className="rounded-xl border border-blue-200 px-3 py-2 text-xs font-bold text-blue-700 disabled:opacity-40"
+              >
+                บันทึกชุดนี้
+              </button>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {favoriteSets.map((favorite) => (
+                <div
+                  key={favorite.id}
+                  className="flex items-center gap-1 rounded-xl bg-blue-50 p-1"
+                >
+                  <button
+                    type="button"
+                    disabled={!active}
+                    onClick={() =>
+                      active &&
+                      setDraftToppings(
+                        favorite.toppings
+                          .filter((item) =>
+                            active.topping_options.some(
+                              (option) =>
+                                option.inventory_item_id ===
+                                item.inventory_item_id,
+                            ),
+                          )
+                          .map((item) => ({ ...item })),
+                      )
+                    }
+                    className="rounded-lg px-3 py-2 text-sm font-semibold text-blue-900 disabled:opacity-40"
+                  >
+                    {favorite.name}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingFavorite(favorite);
+                      setShowFavoriteEditor(true);
+                    }}
+                    aria-label={`แก้ไข ${favorite.name}`}
+                    className="rounded-lg p-2 text-blue-700 hover:bg-blue-100"
+                  >
+                    <Pencil className="size-4" />
+                  </button>
+                  <form action={deleteFavoriteSet}>
+                    <input type="hidden" name="id" value={favorite.id} />
+                    <button
+                      aria-label={`ลบ ${favorite.name}`}
+                      className="rounded-lg p-2 text-red-600 hover:bg-red-100"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </form>
+                </div>
+              ))}
+              {favoriteSets.length === 0 && (
+                <p className="text-sm text-stone-500">
+                  ยังไม่มีชุดโปรด บันทึกชุดแรกจากแก้วที่กำลังจัดได้เลย
+                </p>
+              )}
+            </div>
+            {showFavoriteEditor && active && (
+              <div className="mt-3">
+                <FavoriteEditor
+                  selected={editingFavorite}
+                  toppings={draftToppings}
+                  onClose={() => setShowFavoriteEditor(false)}
+                />
+              </div>
+            )}
+          </div>
+          {active && (
+            <div className="rounded-2xl border-2 border-blue-200 bg-white p-4 sm:p-5">
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold text-blue-700">
+                    กำลังจัดแก้ว
+                  </p>
+                  <h2 className="mt-1 text-xl font-bold">{active.name}</h2>
+                </div>
+                <span
+                  className={`rounded-full px-3 py-1 text-sm font-bold ${selectedPortions(draftToppings) === active.required_topping_portions ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800"}`}
+                >
+                  {selectedPortions(draftToppings)}/
+                  {active.required_topping_portions}
+                </span>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {active.topping_options.map((option) => {
+                  const count =
+                    draftToppings.find(
+                      (item) =>
+                        item.inventory_item_id === option.inventory_item_id,
+                    )?.portions ?? 0;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      disabled={
+                        selectedPortions(draftToppings) >=
+                          active.required_topping_portions && count === 0
+                      }
+                      onClick={() =>
+                        setDraftToppings((current) =>
+                          addTopping(
+                            current,
+                            {
+                              inventory_item_id: option.inventory_item_id,
+                              name: option.name,
+                              portions: 1,
+                            },
+                            active.required_topping_portions,
+                          ),
+                        )
+                      }
+                      className={`min-h-16 rounded-xl border px-3 py-2 text-left text-sm font-semibold transition disabled:opacity-35 ${count ? "border-blue-600 bg-blue-50 text-blue-900" : "border-stone-200 bg-stone-50 hover:border-blue-400"}`}
+                    >
+                      <span className="block truncate">{option.name}</span>
+                      <span className="mt-1 block text-xs font-normal text-stone-500">
+                        {count ? `${count} ส่วน` : "แตะเพื่อเพิ่ม"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={confirmToppings}
+                  disabled={
+                    selectedPortions(draftToppings) !==
+                    active.required_topping_portions
+                  }
+                  className="min-h-12 flex-1 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white disabled:opacity-40"
+                >
+                  <Check className="mr-2 inline size-4" />
+                  เพิ่มแก้วนี้
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActive(null);
+                    setDraftToppings([]);
+                  }}
+                  className="rounded-xl border border-stone-200 px-4 text-sm font-semibold"
+                >
+                  ยกเลิก
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+        <section className="rounded-2xl border border-[#e0e0e0] bg-white p-4 sm:sticky sm:top-4 sm:h-fit sm:p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-bold">รายการขาย</h2>
+              <p className="mt-1 text-xs text-stone-500">
+                {totalItems} แก้ว · แก้ไขหรือลบได้
+              </p>
+            </div>
+            <Receipt className="size-5 text-stone-400" />
+          </div>
+          {cart.length === 0 ? (
+            <div className="grid min-h-40 place-items-center rounded-xl border border-dashed border-stone-200 text-center text-sm text-stone-500">
+              ยังไม่มีสินค้า
+              <br />
+              แตะขนาดแก้วเพื่อเริ่มขาย
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {cart.map((item) => (
+                <div key={item.line_id} className="rounded-xl bg-stone-50 p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold">
+                        {item.name} × {item.quantity}
+                      </p>
+                      <p className="mt-1 text-xs text-stone-500">
+                        {item.toppings
+                          .map(
+                            (topping) => `${topping.name} ×${topping.portions}`,
+                          )
+                          .join(", ")}
+                      </p>
+                    </div>
+                    <div className="flex gap-1">
+                      <button
+                        type="button"
+                        aria-label={`แก้ไข ${item.name}`}
+                        onClick={() => editLine(item)}
+                        className="rounded-lg p-2 text-blue-600 hover:bg-blue-100"
+                      >
+                        <Pencil className="size-4" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`ลบ ${item.name}`}
+                        onClick={() => update(item.line_id, -item.quantity)}
+                        className="rounded-lg p-2 text-red-600 hover:bg-red-100"
+                      >
+                        <Trash2 className="size-4" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label="ลดจำนวน"
+                        onClick={() => update(item.line_id, -1)}
+                        className="grid size-9 place-items-center rounded-full border border-stone-200 bg-white"
+                      >
+                        <Minus className="size-4" />
+                      </button>
+                      <b>{item.quantity}</b>
+                      <button
+                        type="button"
+                        aria-label="เพิ่มจำนวน"
+                        onClick={() => update(item.line_id, 1)}
+                        className="grid size-9 place-items-center rounded-full border border-stone-200 bg-white"
+                      >
+                        <Plus className="size-4" />
+                      </button>
+                    </div>
+                    <b>{money(Number(item.price) * item.quantity)} บาท</b>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="mt-5 border-t border-stone-200 pt-4">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-stone-600">ยอดรวม</span>
+              <strong className="text-3xl">
+                {money(total)} <span className="text-base">บาท</span>
+              </strong>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setPayment("cash")}
+                className={`min-h-12 rounded-xl border-2 text-sm font-bold ${payment === "cash" ? "border-emerald-500 bg-emerald-50 text-emerald-700" : "border-stone-200 text-stone-500"}`}
+              >
+                <Banknote className="mr-1 inline size-4" />
+                เงินสด
+              </button>
+              <button
+                type="button"
+                onClick={() => setPayment("transfer")}
+                className={`min-h-12 rounded-xl border-2 text-sm font-bold ${payment === "transfer" ? "border-blue-500 bg-blue-50 text-blue-700" : "border-stone-200 text-stone-500"}`}
+              >
+                <ArrowRightLeft className="mr-1 inline size-4" />
+                เงินโอน
+              </button>
+            </div>
+            {payment === "cash" && (
+              <label className="mt-3 block text-sm font-semibold text-stone-600">
+                รับเงิน
+                <input
+                  className="mt-1 min-h-12 w-full rounded-xl border border-stone-200 px-3 text-lg outline-none focus:border-blue-500"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={received}
+                  onChange={(event) => setReceived(event.target.value)}
+                  placeholder="0.00"
+                />
+                <span
+                  className={`mt-1 block text-xs ${receivedAmount >= total ? "text-emerald-700" : "text-red-700"}`}
+                >
+                  {receivedAmount >= total
+                    ? `เงินทอน ${money(change)} บาท`
+                    : `ขาดอีก ${money(total - receivedAmount)} บาท`}
+                </span>
+              </label>
+            )}
+            {payment === "transfer" && (
+              <p className="mt-3 rounded-xl bg-blue-50 p-3 text-sm text-blue-800">
+                บันทึกเงินโอน {money(total)} บาท
+              </p>
+            )}
+            <form action={action} className="mt-4">
+              <input
+                type="hidden"
+                name="payload"
+                value={JSON.stringify({
+                  client_token: clientToken,
+                  payment_method: payment,
+                  amount_received: receivedAmount,
+                  items: cart.map((item) => ({
+                    product_id: item.id,
+                    quantity: item.quantity,
+                    toppings: item.toppings.map(
+                      ({ inventory_item_id, portions }) => ({
+                        inventory_item_id,
+                        portions,
+                      }),
+                    ),
+                  })),
+                })}
+              />
+              <SubmitButton disabled={!canSubmit} />
+            </form>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
 }

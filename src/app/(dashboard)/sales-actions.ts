@@ -33,7 +33,8 @@ export async function recordSale(_previous: SaleActionState, formData: FormData)
     if (message.includes("relation") && (message.includes("sales") || message.includes("sale_items"))) {
       return { error: "ยังไม่มีตารางระบบขายใน Supabase: กรุณารัน migration POS ก่อน" };
     }
-    if (message.includes("insufficient")) return { error: "จำนวนเงินสดที่รับมาไม่พอชำระยอดขาย" };
+    if (message.includes("insufficient stock") || message.includes("recipe not ready")) return { error: "สต็อกหรือสูตรไม่พร้อม จึงยังไม่บันทึกรายการขาย" };
+    if (message.includes("cash received is insufficient")) return { error: "จำนวนเงินสดที่รับมาไม่พอชำระยอดขาย" };
     if (message.includes("transfer amount")) return { error: "ยอดเงินโอนต้องเท่ากับยอดที่ต้องชำระ" };
     if (message.includes("active product")) return { error: "มีสินค้าบางรายการปิดขายหรือไม่พบข้อมูลล่าสุด กรุณาเริ่มรายการใหม่" };
     return { error: process.env.NODE_ENV === "production" ? "บันทึกการขายไม่สำเร็จ กรุณาตรวจสอบการตั้งค่า Supabase แล้วลองใหม่อีกครั้ง" : `บันทึกการขายไม่สำเร็จ: ${error.message}` };
