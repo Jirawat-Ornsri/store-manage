@@ -73,6 +73,7 @@ export async function mutateCatalog(_previous: ActionState, formData: FormData):
   const path = entity === "category" ? "/categories" : entity === "inventory" ? "/inventory" : "/products";
   revalidatePath(path);
   revalidatePath("/inventory");
+  if (entity === "inventory" || entity === "category") revalidatePath("/recipes");
   refresh();
   return { success: intent === "delete" ? "ลบรายการแล้ว" : "บันทึกเรียบร้อย" };
 }
@@ -170,6 +171,7 @@ export async function mutateToppingOption(_previous: ActionState, formData: Form
     const { data, error } = await supabase.from("topping_options").delete().eq("id", id).eq("product_id", productId).select("id");
     if (error || !data?.length) return failed("ลบ topping option ไม่สำเร็จ หรือไม่พบรายการ");
     revalidatePath("/recipes");
+    refresh();
     return { success: "ลบ topping option แล้ว" };
   }
   const parsed = toppingOptionSchema.safeParse({ product_id: productId, inventory_item_id: field(formData, "inventory_item_id"), portion_grams: field(formData, "portion_grams"), is_active: field(formData, "is_active") });
@@ -185,6 +187,7 @@ export async function mutateToppingOption(_previous: ActionState, formData: Form
     return failed("บันทึก topping option ไม่สำเร็จ");
   }
   revalidatePath("/recipes");
+  refresh();
   return { success: id ? "แก้ไข topping option แล้ว" : "เพิ่ม topping option แล้ว" };
 }
 
@@ -199,6 +202,7 @@ export async function mutatePackagingRecipeItem(_previous: ActionState, formData
     const { data, error } = await supabase.from("packaging_recipe_items").delete().eq("id", id).eq("product_id", productId).select("id");
     if (error || !data?.length) return failed("ลบบรรจุภัณฑ์จากสูตรไม่สำเร็จ หรือไม่พบรายการ");
     revalidatePath("/recipes");
+    refresh();
     return { success: "ลบบรรจุภัณฑ์จากสูตรแล้ว" };
   }
   const parsed = packagingRecipeSchema.safeParse({ product_id: productId, inventory_item_id: field(formData, "inventory_item_id"), quantity: field(formData, "quantity"), unit: field(formData, "unit"), note: field(formData, "note") || undefined });
@@ -211,5 +215,6 @@ export async function mutatePackagingRecipeItem(_previous: ActionState, formData
     return failed("บันทึกบรรจุภัณฑ์ไม่สำเร็จ");
   }
   revalidatePath("/recipes");
+  refresh();
   return { success: id ? "แก้ไขบรรจุภัณฑ์แล้ว" : "เพิ่มบรรจุภัณฑ์แล้ว" };
 }

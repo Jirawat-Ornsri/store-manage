@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 
 type SearchParams = Promise<{ receipt?: string; date?: string; payment?: "cash" | "transfer"; stock?: "deducted" | "not_deducted_recipe_not_ready" }>;
 const money = (value: number | string) => Number(value).toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const dateTime = (value: string) => new Date(value).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" });
+const dateTime = (value: string) => new Date(value).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" });
 const bangkokToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date());
 
 async function SalesContent({ searchParams }: { searchParams: SearchParams }) {

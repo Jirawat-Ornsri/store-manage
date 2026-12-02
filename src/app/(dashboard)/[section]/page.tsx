@@ -26,16 +26,17 @@ async function SectionContent({ params }: { params: Promise<{ section: string }>
 
   if (section === "recipes") {
     const supabase = await createClient();
-    const [productsResult, inventoryResult, recipeResult, settingsResult, toppingsResult, packagingResult] = await Promise.all([
+    const [productsResult, categoriesResult, inventoryResult, recipeResult, settingsResult, toppingsResult, packagingResult] = await Promise.all([
       supabase.from("products").select("id,sku,name,price,is_active").order("name"),
-      supabase.from("inventory_items").select("id,name,unit,is_active").order("name"),
+      supabase.from("categories").select("id,name").order("name"),
+      supabase.from("inventory_items").select("id,name,category_id,unit,is_active").order("name"),
       supabase.from("recipe_items").select("id,product_id,inventory_item_id,quantity,unit,is_optional,note").eq("recipe_type", "base").order("created_at"),
       supabase.from("product_recipe_settings").select("product_id,required_topping_portions"),
       supabase.from("topping_options").select("id,product_id,inventory_item_id,portion_grams,is_active").order("created_at"),
       supabase.from("packaging_recipe_items").select("id,product_id,inventory_item_id,quantity,unit,note").order("created_at"),
     ]);
-    const dataError = productsResult.error?.message ?? inventoryResult.error?.message ?? recipeResult.error?.message ?? settingsResult.error?.message ?? toppingsResult.error?.message ?? packagingResult.error?.message ?? null;
-    return <div className="mx-auto max-w-6xl"><RecipeManager products={productsResult.data ?? []} inventoryItems={inventoryResult.data ?? []} recipeItems={recipeResult.data ?? []} recipeSettings={settingsResult.data ?? []} toppingOptions={toppingsResult.data ?? []} packagingItems={packagingResult.data ?? []} dataError={dataError} /></div>;
+    const dataError = productsResult.error?.message ?? categoriesResult.error?.message ?? inventoryResult.error?.message ?? recipeResult.error?.message ?? settingsResult.error?.message ?? toppingsResult.error?.message ?? packagingResult.error?.message ?? null;
+    return <div className="mx-auto max-w-6xl"><RecipeManager products={productsResult.data ?? []} categories={categoriesResult.data ?? []} inventoryItems={inventoryResult.data ?? []} recipeItems={recipeResult.data ?? []} recipeSettings={settingsResult.data ?? []} toppingOptions={toppingsResult.data ?? []} packagingItems={packagingResult.data ?? []} dataError={dataError} /></div>;
   }
 
   if (["categories", "inventory", "products"].includes(section)) {

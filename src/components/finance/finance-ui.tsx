@@ -10,7 +10,7 @@ type Transaction = { id: string; transaction_type: "income" | "expense"; transac
 type Sale = { id: string; subtotal: number | string; total_cost: number | string | null; gross_profit: number | string | null; sold_at: string; payment_method: "cash" | "transfer" };
 
 const money = (n: number) => n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const dateLabel = (date: string) => new Date(`${date}T00:00:00+07:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short" });
+const dateLabel = (date: string) => new Date(`${date}T00:00:00+07:00`).toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short" });
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date());
 const dateValue = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(date);
 const startFor = (filter: string) => { const d = new Date(`${today()}T00:00:00+07:00`); if (filter === "7") d.setDate(d.getDate() - 6); if (filter === "month") d.setDate(1); if (filter === "last-month") { d.setMonth(d.getMonth() - 1); d.setDate(1); } if (filter === "year") { d.setMonth(0); d.setDate(1); } return dateValue(d); };
